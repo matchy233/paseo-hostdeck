@@ -377,6 +377,18 @@ async function readDisks(): Promise<DiskUsage[]> {
   return disks.filter((disk): disk is DiskUsage => disk !== null);
 }
 
+export type LoadAverage = [number, number, number];
+
+/** Load average is Unix-only; os.loadavg() returns zeros on Windows, which reads as an idle host. */
+export function readLoadAverage(
+  platform: NodeJS.Platform = process.platform,
+  loadavg: () => number[] = os.loadavg,
+): LoadAverage | null {
+  if (platform === "win32") return null;
+  const [one = 0, five = 0, fifteen = 0] = loadavg();
+  return [one, five, fifteen];
+}
+
 export type HostStats = RpcOutput<typeof hostStatsRpc>;
 
 export function startSampler(): { read(): Promise<HostStats>; stop(): void } {
@@ -460,7 +472,6 @@ export function startSampler(): { read(): Promise<HostStats>; stop(): void } {
     async read() {
       await firstSample;
       const cpus = os.cpus();
-      const [one = 0, five = 0, fifteen = 0] = os.loadavg();
       const current = history[history.length - 1];
       return {
         hostname: os.hostname(),
@@ -468,7 +479,7 @@ export function startSampler(): { read(): Promise<HostStats>; stop(): void } {
         uptimeSeconds: os.uptime(),
         cpuCount: cpus.length,
         cpuModel: cpus[0]?.model ?? "unknown",
-        loadAverage: [one, five, fifteen],
+        loadAverage: readLoadAverage(),
         memory,
         network: previousNet ? { rxTotalBytes: previousNet.rx, txTotalBytes: previousNet.tx } : null,
         disks,
