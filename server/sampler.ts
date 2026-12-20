@@ -14,8 +14,8 @@ const SAMPLE_INTERVAL_MS = 2000;
 // Disk usage moves slowly; there is no point in asking the kernel every two seconds.
 const DISK_INTERVAL_MS = 30_000;
 const HISTORY_LENGTH = 90;
-// Virtual interfaces mirror traffic already counted on the physical one.
-const IGNORED_INTERFACE = /^(lo|veth|docker|br-|virbr)/;
+// Virtual and tunnel interfaces mirror traffic already counted on the physical one.
+const IGNORED_INTERFACE = /^(lo|veth|docker|br-|virbr|tailscale|wg|tun|tap|utun|zt)/;
 // Read-only images (snap packages, CDs) are always full and are not space anyone can run out of.
 const IGNORED_DISK_FS = new Set(["squashfs", "iso9660", "udf", "erofs"]);
 // A stuck macOS tool must not hold up the sample; the previous reading is kept instead.
@@ -156,13 +156,7 @@ async function readMacMemory(): Promise<MemoryUsage | null> {
   return memory ? { ...memory, pressure } : null;
 }
 
-function readProcNetwork(): NetworkTotals | null {
-  let raw: string;
-  try {
-    raw = readFileSync("/proc/net/dev", "utf8");
-  } catch {
-    return null;
-  }
+export function parseProcNetDev(raw: string): { rx: number; tx: number } {
   let rx = 0;
   let tx = 0;
   for (const line of raw.split("\n").slice(2)) {
@@ -172,7 +166,17 @@ function readProcNetwork(): NetworkTotals | null {
     rx += fields[0] ?? 0;
     tx += fields[8] ?? 0;
   }
-  return { rx, tx, at: Date.now() };
+  return { rx, tx };
+}
+
+function readProcNetwork(): NetworkTotals | null {
+  let raw: string;
+  try {
+    raw = readFileSync("/proc/net/dev", "utf8");
+  } catch {
+    return null;
+  }
+  return { ...parseProcNetDev(raw), at: Date.now() };
 }
 
 interface TypeperfColumns {
