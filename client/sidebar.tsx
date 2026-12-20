@@ -34,7 +34,7 @@ const METRIC_GAP = 10;
 const MIN_METER_WIDTH = 16;
 const METER_GAP = 4;
 const METER_HEIGHT = 6;
-// Between the download and upload numbers that share one icon.
+// Between the received and sent numbers that share one icon.
 const PAIR_SEPARATOR = "/";
 const PAIR_SEPARATOR_WIDTH = 8;
 
@@ -51,7 +51,7 @@ interface LineLayout {
 interface Metric {
   key: MetricKey;
   icon: string;
-  /** One number, or two (download and upload) sharing the icon. */
+  /** One number, or two (host received and sent) sharing the icon. */
   texts: readonly string[];
   percent?: number;
   /** Sets the color of a metric with a percent. */
@@ -224,8 +224,8 @@ function describe(stats: HostStats): string {
   if (disks.length > 0) parts.push(`disk ${formatPercent(sumDisks(disks).percent)}`);
   if (network) {
     parts.push(
-      `download ${formatRate(current.rxBytesPerSec)}`,
-      `upload ${formatRate(current.txBytesPerSec)}`,
+      `host received ${formatRate(current.rxBytesPerSec)}`,
+      `host sent ${formatRate(current.txBytesPerSec)}`,
     );
   }
   return `Host status: ${parts.join(", ")}`;
@@ -453,7 +453,7 @@ function HostPopover({ theme, layout }: PluginPopoverProps) {
           <PreviewRow
             theme={theme}
             icon="ArrowDown"
-            label="Download"
+            label="Host received"
             value={formatRate(current.rxBytesPerSec)}
             color={theme.colors.accent}
             values={scaleToPeak(history, (s) => s.rxBytesPerSec)}
@@ -461,7 +461,7 @@ function HostPopover({ theme, layout }: PluginPopoverProps) {
           <PreviewRow
             theme={theme}
             icon="ArrowUp"
-            label="Upload"
+            label="Host sent"
             value={formatRate(current.txBytesPerSec)}
             color={theme.colors.accent}
             values={scaleToPeak(history, (s) => s.txBytesPerSec)}
