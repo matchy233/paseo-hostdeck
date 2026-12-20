@@ -1,3 +1,4 @@
+// Modified from the original host-monitor plugin (paseo-kit) by Matchy, 2026. See NOTICE.
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 

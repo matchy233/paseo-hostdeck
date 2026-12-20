@@ -1,3 +1,4 @@
+// Modified from the original host-monitor plugin (paseo-kit) by Matchy, 2026. See NOTICE.
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";

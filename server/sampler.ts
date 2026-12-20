@@ -1,3 +1,4 @@
+// Modified from the original host-monitor plugin (paseo-kit) by Matchy, 2026. See NOTICE.
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { statfs } from "node:fs/promises";

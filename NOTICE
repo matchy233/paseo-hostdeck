@@ -1,11 +1,33 @@
 host-monitor
-Copyright (c) 2026-present banbxio (original paseo-kit author)
-Modifications Copyright (c) 2026-present Matchy
 
-This repository is a standalone fork of the host-monitor plugin from
+Original work: paseo-kit
+Copyright (c) 2026-present banbxio
+
+Modifications for this standalone fork:
+Copyright (c) 2026-present Matchy
+
+This repository is a standalone fork of plugins/host-monitor from
 https://github.com/a31521424/paseo-kit, licensed under the Apache License,
 Version 2.0, found in the LICENSE file. Original portions remain copyright
-banbxio; changes since the fork are copyright Matchy.
+banbxio; changes since the fork are copyright Matchy and are recorded in the
+repository history.
+
+Original paseo-kit NOTICE, retained under section 4(d) of the Apache License:
+
+paseo-kit
+Copyright (c) 2026-present banbxio
+
+Portions of this software are licensed as follows:
+
+* Third-party components used by paseo-kit remain licensed under the
+  licenses provided by their respective copyright holders. See the
+  "Dependencies" section of README.md.
+* Except for those third-party components, paseo-kit is licensed under the
+  Apache License, Version 2.0, found in the LICENSE file. This matches the
+  license of Paseo (https://github.com/getpaseo/paseo).
+
+paseo-kit is an independent project and is not affiliated with or endorsed by
+the Paseo authors.
 
 host-monitor is an independent project and is not affiliated with or endorsed
-by the Paseo authors.
+by the Paseo authors or the paseo-kit author.

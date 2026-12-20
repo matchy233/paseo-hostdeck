@@ -1,3 +1,4 @@
+// Modified from the original host-monitor plugin (paseo-kit) by Matchy, 2026. See NOTICE.
 import type { PluginTheme, RpcOutput } from "@getpaseo/plugin";
 import type { PluginPopoverProps, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
