@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { describe, expect, it } from "vitest";
-import { hostIconColor, parseHexColor, swatchFill } from "./appearance";
+import { hostIconColor, parseHexColor, rowHoverFill, rowPressedFill, swatchFill } from "./appearance";
 
 function themeOn(surface0: string): PluginTheme {
   return {
@@ -77,3 +77,14 @@ describe("parseHexColor", () => {
   });
 });
 
+describe("row fills", () => {
+  it("darkens a light sidebar on hover and press so hover stays visible when surface2 matches the sidebar", () => {
+    expect(rowHoverFill(themeOn("#ffffff"))).toBe("rgba(0, 0, 0, 0.07)");
+    expect(rowPressedFill(themeOn("#ffffff"))).toBe("rgba(0, 0, 0, 0.13)");
+  });
+
+  it("lightens a dark sidebar on hover and press", () => {
+    expect(rowHoverFill(themeOn("#181b1a"))).toBe("rgba(255, 255, 255, 0.07)");
+    expect(rowPressedFill(themeOn("#181b1a"))).toBe("rgba(255, 255, 255, 0.11)");
+  });
+});

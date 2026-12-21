@@ -133,3 +133,17 @@ export function menuShadow(theme: PluginTheme): (typeof MENU_SHADOW)["dark" | "l
   return MENU_SHADOW[colorScheme(theme)];
 }
 
+// Paseo's light theme sets surface2 equal to surfaceSidebar (#f4f4f5), so surface2 hover fills
+// vanish there; translucent ink overlays match Paseo's sidebar hover/selected contrast steps.
+const ROW_FILLS = {
+  light: { hover: "rgba(0, 0, 0, 0.07)", pressed: "rgba(0, 0, 0, 0.13)" },
+  dark: { hover: "rgba(255, 255, 255, 0.07)", pressed: "rgba(255, 255, 255, 0.11)" },
+} as const;
+
+export function rowHoverFill(theme: PluginTheme): string {
+  return ROW_FILLS[colorScheme(theme)].hover;
+}
+
+export function rowPressedFill(theme: PluginTheme): string {
+  return ROW_FILLS[colorScheme(theme)].pressed;
+}

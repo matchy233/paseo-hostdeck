@@ -8,11 +8,12 @@ import {
   Text,
   View,
   type LayoutChangeEvent,
+  type PointerEvent,
   type PressableStateCallbackType,
 } from "react-native";
 import { appearanceSettings, hostPaint } from "../shared/appearance";
 import type { hostStatsRpc } from "../shared/stats";
-import { HOST_ICON_GLYPHS, hostIconColor } from "./appearance";
+import { HOST_ICON_GLYPHS, hostIconColor, rowHoverFill, rowPressedFill } from "./appearance";
 import { formatBytes, formatCompactRate, formatPercent, formatRate, formatUptime } from "./format";
 import {
   Meter,
@@ -33,13 +34,17 @@ import {
 const ICON_SIZE = 14;
 const FONT_SIZE = 12;
 const ICON_GAP = 6;
+const HOST_GAP = 6;
 const METRIC_GAP = 10;
+const TIGHT_METRIC_GAP = 4;
 const MIN_METER_WIDTH = 16;
 const METER_GAP = 4;
 const METER_HEIGHT = 6;
 // Between the received and sent numbers that share one icon.
 const PAIR_SEPARATOR = "/";
 const PAIR_SEPARATOR_WIDTH = 8;
+// Narrow enough that wide sidebars have horizontal slack for the card to follow the pointer.
+const CARD_MAX_WIDTH = 280;
 
 type HostStats = RpcOutput<typeof hostStatsRpc>;
 
@@ -108,16 +113,22 @@ const SLOT_TEMPLATES = ["100%", "888K", "8.8M"];
 // Used until the templates are measured.
 const ESTIMATED_SLOT_WIDTH = FONT_SIZE * 2.6;
 const TEXT_GAP = 4;
+const TIGHT_TEXT_GAP = 2;
 
 function MetricLine({
   theme,
   layout,
   slotWidth,
+  highlighted,
 }: {
   theme: PluginTheme;
   layout: LineLayout;
   slotWidth: number;
+  highlighted: boolean;
 }) {
+  const metricGap = layout.meters ? METRIC_GAP : TIGHT_METRIC_GAP;
+  const textGap = layout.meters ? TEXT_GAP : TIGHT_TEXT_GAP;
+  const iconColor = highlighted ? theme.colors.foreground : theme.colors.foregroundMuted;
   return layout.shown.map((metric, index) => {
     const metered = layout.meters && metric.percent !== undefined;
     const valueColor =
@@ -132,13 +143,13 @@ function MetricLine({
         style={{
           flexDirection: "row",
           alignItems: "center",
-          marginLeft: index === 0 ? 0 : METRIC_GAP,
+          marginLeft: index === 0 ? 0 : metricGap,
           // Meter slots share the leftover width, so the line fills the row.
           flexGrow: metered ? 1 : 0,
           flexShrink: metered ? 1 : 0,
         }}
       >
-        <Icon name={metric.icon} size={ICON_SIZE} color={theme.colors.foregroundMuted} />
+        <Icon name={metric.icon} size={ICON_SIZE} color={iconColor} />
         {metered ? (
           <Meter
             theme={theme}
@@ -152,7 +163,7 @@ function MetricLine({
             right-aligned; a pair hugs the separator between them. */}
         <Text
           numberOfLines={1}
-          style={[textStyle, { width: slotWidth, marginLeft: metered ? METER_GAP : TEXT_GAP, textAlign: "right" }]}
+          style={[textStyle, { width: slotWidth, marginLeft: metered ? METER_GAP : textGap, textAlign: "right" }]}
         >
           {first}
         </Text>
@@ -162,7 +173,7 @@ function MetricLine({
               style={{
                 width: PAIR_SEPARATOR_WIDTH,
                 textAlign: "center",
-                color: theme.colors.foregroundMuted,
+                color: iconColor,
                 fontSize: FONT_SIZE,
               }}
             >
@@ -178,41 +189,43 @@ function MetricLine({
   });
 }
 
-/** Width of a meterless line; depends only on fixed sizes, never on values. */
-function lineWidth(metrics: readonly Metric[], slotWidth: number): number {
-  let width = Math.max(metrics.length - 1, 0) * METRIC_GAP;
+/** Width of a line using the given metric/text gaps; depends only on fixed sizes, never on values. */
+function lineWidth(metrics: readonly Metric[], slotWidth: number, metricGap: number, textGap: number): number {
+  let width = Math.max(metrics.length - 1, 0) * metricGap;
   for (const { texts } of metrics) {
-    width += ICON_SIZE + TEXT_GAP + texts.length * slotWidth + (texts.length - 1) * PAIR_SEPARATOR_WIDTH;
+    width += ICON_SIZE + textGap + texts.length * slotWidth + (texts.length - 1) * PAIR_SEPARATOR_WIDTH;
   }
   return width;
 }
 
-/** Meters when everything fits, else plain numbers; when neither fits, drop a metric and retry. */
+/** Meters when everything fits, else tight plain numbers; when neither fits, drop a metric and retry. */
 function chooseLayout(available: number | null, metrics: readonly Metric[], slotWidth: number): LineLayout {
   let shown = metrics;
   if (available === null) return { shown, meters: false };
   for (const drop of [...DROP_ORDER, null]) {
-    const plain = lineWidth(shown, slotWidth);
+    const meteredBase = lineWidth(shown, slotWidth, METRIC_GAP, TEXT_GAP);
     const meterCount = shown.filter((m) => m.percent !== undefined).length;
-    if (plain + meterCount * (ICON_GAP + MIN_METER_WIDTH + METER_GAP - TEXT_GAP) <= available) {
+    if (meteredBase + meterCount * (ICON_GAP + MIN_METER_WIDTH + METER_GAP - TEXT_GAP) <= available) {
       return { shown, meters: true };
     }
+    const plain = lineWidth(shown, slotWidth, TIGHT_METRIC_GAP, TIGHT_TEXT_GAP);
     if (plain <= available || drop === null) return { shown, meters: false };
     shown = shown.filter((m) => m.key !== drop);
   }
   return { shown, meters: false };
 }
 
-function triggerStyle(theme: PluginTheme) {
-  return ({ hovered }: PressableStateCallbackType & { hovered?: boolean }) => ({
+function triggerStyle(theme: PluginTheme, active: boolean) {
+  return ({ hovered, pressed }: PressableStateCallbackType & { hovered?: boolean }) => ({
     width: "100%" as const,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     minHeight: 28,
     paddingVertical: 4,
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     borderRadius: 8,
-    backgroundColor: hovered ? theme.colors.surface2 : undefined,
+    cursor: "pointer" as const,
+    backgroundColor: pressed ? rowPressedFill(theme) : hovered || active ? rowHoverFill(theme) : undefined,
   });
 }
 
@@ -242,70 +255,99 @@ function HostGlyph({ theme }: { theme: PluginTheme }) {
   const icon = settings.status === "ready" ? settings.values.icon : "server";
   const paint = settings.status === "ready" ? hostPaint(settings.values) : "none";
   return (
-    <View style={{ marginRight: METRIC_GAP }}>
+    <View style={{ marginRight: HOST_GAP }}>
       <Icon name={HOST_ICON_GLYPHS[icon]} size={ICON_SIZE} color={hostIconColor(theme, paint)} />
     </View>
   );
 }
 
-/** Paseo's tooltip is not open to plugins, so the row draws its own over the row above. */
-function HostLabel({ theme, label }: { theme: PluginTheme; label: string }) {
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: "absolute",
-        bottom: "100%",
-        left: 0,
-        marginBottom: 2,
-        paddingVertical: 3,
-        paddingHorizontal: 8,
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface0,
-        zIndex: 10,
-      }}
-    >
-      <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: FONT_SIZE }}>
-        {label}
-      </Text>
-    </View>
-  );
+function pointerOffsetX(event: PointerEvent): number | null {
+  const target = event.currentTarget;
+  if (
+    target !== null &&
+    typeof target === "object" &&
+    "getBoundingClientRect" in target &&
+    typeof target.getBoundingClientRect === "function"
+  ) {
+    const rect: { left: number } = target.getBoundingClientRect();
+    return event.nativeEvent.clientX - rect.left;
+  }
+  return null;
 }
 
-export function HostStatusItem({ theme, host, openPopover }: PluginSidebarItemProps) {
+function cardBounds(rowWidth: number, cursorX: number | null): { width: number; left: number } {
+  const width = Math.min(rowWidth, CARD_MAX_WIDTH);
+  if (cursorX === null || width >= rowWidth) return { width, left: 0 };
+  return { width, left: Math.min(Math.max(cursorX - width / 2, 0), rowWidth - width) };
+}
+
+type CardState = "closed" | "pinned" | "dismissed";
+
+export function HostStatusItem({ theme, host, layout, openPopover }: PluginSidebarItemProps) {
   const { data } = useHostStats();
   const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [cardState, setCardState] = useState<CardState>("closed");
+  const [rowWidth, setRowWidth] = useState<number | null>(null);
+  const [pointerX, setPointerX] = useState<number | null>(null);
   const [available, setAvailable] = useState<number | null>(null);
   const [measuredSlot, setMeasuredSlot] = useState<number | null>(null);
+  const onRowLayout = useCallback((e: LayoutChangeEvent) => setRowWidth(layoutWidth(e)), []);
   const onAvailable = useCallback((e: LayoutChangeEvent) => setAvailable(layoutWidth(e)), []);
   const onTemplate = useCallback((e: LayoutChangeEvent) => {
     const width = Math.ceil(layoutWidth(e));
     setMeasuredSlot((current) => Math.max(current ?? 0, width));
   }, []);
+  const updatePointerX = useCallback(
+    (e: PointerEvent) => {
+      if (cardState === "pinned") return;
+      const offset = pointerOffsetX(e);
+      if (offset !== null) setPointerX(offset);
+    },
+    [cardState],
+  );
 
   // Like the built-in usage summary: nothing until there is something to show.
   if (!data) return null;
   const metrics = metricsOf(data);
   const slotWidth = measuredSlot ?? ESTIMATED_SLOT_WIDTH;
-  const layout = chooseLayout(available, metrics, slotWidth);
+  const lineLayout = chooseLayout(available, metrics, slotWidth);
+  const highlighted = hovered || focused || cardState === "pinned";
+  const cardOpen =
+    !layout.compact && (cardState === "pinned" || (cardState === "closed" && (hovered || focused)));
+  const cardPosition = rowWidth !== null ? cardBounds(rowWidth, pointerX) : null;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${host.label}. ${describe(data)}`}
-      onPress={() => openPopover(HostPopover)}
+      accessibilityState={layout.compact ? undefined : { expanded: cardOpen }}
+      onLayout={onRowLayout}
+      onPress={
+        layout.compact
+          ? () => openPopover(HostPopover)
+          : () => setCardState((state) => (state === "pinned" ? "dismissed" : "pinned"))
+      }
       onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      style={triggerStyle(theme)}
+      onHoverOut={() => {
+        setHovered(false);
+        setCardState((state) => (state === "dismissed" ? "closed" : state));
+      }}
+      onPointerEnter={updatePointerX}
+      onPointerMove={updatePointerX}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setCardState("closed");
+      }}
+      style={triggerStyle(theme, highlighted)}
     >
       <HostGlyph theme={theme} />
       <View
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", overflow: "hidden" }}
         onLayout={onAvailable}
       >
-        <MetricLine theme={theme} layout={layout} slotWidth={slotWidth} />
+        <MetricLine theme={theme} layout={lineLayout} slotWidth={slotWidth} highlighted={highlighted} />
         {/* Off-screen templates fix the slot width once, independent of live values. This view's
             overflow clips them, so it must stay their parent. */}
         <View
@@ -325,7 +367,7 @@ export function HostStatusItem({ theme, host, openPopover }: PluginSidebarItemPr
           ))}
         </View>
       </View>
-      {hovered ? <HostLabel theme={theme} label={host.label} /> : null}
+      {cardOpen ? <HostCard theme={theme} title={host.label} position={cardPosition} /> : null}
     </Pressable>
   );
 }
@@ -345,7 +387,7 @@ interface PreviewRowProps {
 
 function MetricLabel({ theme, label, summary }: { theme: PluginTheme; label: string; summary?: string }) {
   return (
-    <Text style={{ flex: 1, color: theme.colors.foreground, fontSize: FONT_SIZE }}>
+    <Text style={{ flex: 1, minWidth: 0, flexShrink: 1, color: theme.colors.foreground, fontSize: FONT_SIZE }}>
       {label}
       {summary ? <Text style={{ color: theme.colors.foregroundMuted }}> · {summary}</Text> : null}
     </Text>
@@ -355,11 +397,13 @@ function MetricLabel({ theme, label, summary }: { theme: PluginTheme; label: str
 function PreviewRow({ theme, icon, label, summary, value, color, values, detail }: PreviewRowProps) {
   return (
     <View style={{ gap: 4 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: ICON_GAP }}>
-        <Icon name={icon} size={ICON_SIZE} color={theme.colors.foregroundMuted} />
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: ICON_GAP }}>
+        <View style={{ marginTop: 1 }}>
+          <Icon name={icon} size={ICON_SIZE} color={theme.colors.foregroundMuted} />
+        </View>
         <MetricLabel theme={theme} label={label} summary={summary} />
         <Text
-          style={{ color: theme.colors.foreground, fontSize: FONT_SIZE, fontVariant: ["tabular-nums"] }}
+          style={{ flexShrink: 0, color: theme.colors.foreground, fontSize: FONT_SIZE, fontVariant: ["tabular-nums"] }}
         >
           {value}
         </Text>
@@ -392,15 +436,17 @@ function DiskSection({ theme, disks }: { theme: PluginTheme; disks: HostStats["d
   const total = sumDisks(disks);
   return (
     <View style={{ gap: 6 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: ICON_GAP }}>
-        <Icon name="HardDrive" size={ICON_SIZE} color={theme.colors.foregroundMuted} />
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: ICON_GAP }}>
+        <View style={{ marginTop: 1 }}>
+          <Icon name="HardDrive" size={ICON_SIZE} color={theme.colors.foregroundMuted} />
+        </View>
         <MetricLabel
           theme={theme}
           label="Disk"
           summary={`${formatBytes(total.usedBytes)} / ${formatBytes(total.totalBytes)}`}
         />
         <Text
-          style={{ color: theme.colors.foreground, fontSize: FONT_SIZE, fontVariant: ["tabular-nums"] }}
+          style={{ flexShrink: 0, color: theme.colors.foreground, fontSize: FONT_SIZE, fontVariant: ["tabular-nums"] }}
         >
           {formatPercent(total.percent)}
         </Text>
@@ -416,16 +462,26 @@ function DiskSection({ theme, disks }: { theme: PluginTheme; disks: HostStats["d
         const percent = diskPercent(disk);
         return (
           <View key={disk.mount} style={{ gap: 3 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: ICON_GAP }}>
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                columnGap: ICON_GAP,
+                rowGap: 1,
+              }}
+            >
               <Text
                 numberOfLines={1}
                 ellipsizeMode="middle"
-                style={{ flex: 1, color: theme.colors.foreground, fontSize: FONT_SIZE - 1 }}
+                style={{ flexShrink: 1, minWidth: 0, color: theme.colors.foreground, fontSize: FONT_SIZE - 1 }}
               >
                 {disk.mount}
               </Text>
               <Text
                 style={{
+                  flexShrink: 0,
                   color: theme.colors.foregroundMuted,
                   fontSize: FONT_SIZE - 1,
                   fontVariant: ["tabular-nums"],
@@ -445,12 +501,62 @@ function DiskSection({ theme, disks }: { theme: PluginTheme; disks: HostStats["d
   );
 }
 
-function HostPopover({ theme, layout }: PluginPopoverProps) {
+function HostPopover({ theme, host, layout }: PluginPopoverProps) {
+  return (
+    <View style={{ minWidth: 240 }}>
+      <HostDetails theme={theme} title={host.label} compact={layout.compact} />
+    </View>
+  );
+}
+
+/**
+ * Paseo anchors a plugin popover to the whole footer rather than the row, and its backdrop ends
+ * the hover, so wide layouts show the details in a card the row draws itself.
+ * Stay within the row's width: Paseo paints the main pane above the sidebar, so anything wider
+ * gets covered at the sidebar divider.
+ */
+function HostCard({
+  theme,
+  title,
+  position,
+}: {
+  theme: PluginTheme;
+  title: string;
+  position?: { width: number; left: number } | null;
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        bottom: "100%",
+        left: position ? position.left : 0,
+        right: position ? undefined : 0,
+        width: position ? position.width : undefined,
+        maxWidth: CARD_MAX_WIDTH,
+        marginBottom: 8,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        overflow: "hidden",
+        zIndex: 10,
+        shadowColor: "#000000",
+        shadowOpacity: 0.15,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      }}
+    >
+      <HostDetails theme={theme} title={title} compact={false} />
+    </View>
+  );
+}
+
+// The host's name in Paseo, not os.hostname(): a WSL distro reports its Windows PC's hostname.
+function HostDetails({ theme, title, compact }: { theme: PluginTheme; title: string; compact: boolean }) {
   const { data } = useHostStats();
   const rootStyle = {
     gap: 10,
-    padding: layout.compact ? 16 : 12,
-    minWidth: 240,
+    padding: compact ? 16 : 12,
     backgroundColor: theme.colors.surface1,
   };
   if (!data) {
@@ -466,7 +572,7 @@ function HostPopover({ theme, layout }: PluginPopoverProps) {
   return (
     <View style={rootStyle}>
       <View style={{ gap: 2 }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: FONT_SIZE + 1 }}>{data.hostname}</Text>
+        <Text style={{ color: theme.colors.foreground, fontSize: FONT_SIZE + 1 }}>{title}</Text>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: FONT_SIZE - 1 }}>
           up {formatUptime(data.uptimeSeconds)}
           {data.loadAverage
