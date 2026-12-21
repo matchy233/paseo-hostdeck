@@ -57,10 +57,14 @@ Host metrics sample every **2 seconds** and disks every **30 seconds**, keeping 
 Requires Paseo **0.11.1** or later with plugins enabled on the daemon (**Settings → Plugins**). Run the install on each host you want to see in the sidebar.
 
 ```bash
-paseo plugin install github:matchy233/paseo-hostdeck
+paseo plugin install npm:paseo-hostdeck
 ```
 
-Or install from a local clone:
+Or install from GitHub or a local clone:
+
+```bash
+paseo plugin install github:matchy233/paseo-hostdeck
+```
 
 ```bash
 git clone https://github.com/matchy233/paseo-hostdeck.git
