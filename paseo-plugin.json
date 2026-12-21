@@ -1,5 +1,5 @@
 {
-  "id": "host-monitor",
+  "id": "hostdeck",
   "name": "Hostdeck",
   "description": "CPU, memory, disk and network usage of the daemon host in the sidebar footer",
   "icon": "assets/icon.png",

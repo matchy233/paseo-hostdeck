@@ -1,5 +1,7 @@
 # Hostdeck
 
+> Hostdeck is a standalone fork of the `host-monitor` plugin from `a31521424/paseo-kit`, maintained here because the upstream plugin is no longer updated.
+
 Hostdeck displays live CPU, memory, disk, and network usage of each Paseo daemon host as a compact row in Paseo's sidebar footer. Install it on multiple hosts and each machine stacks its own line, marked with a per-host icon and color, with a popover showing ~3 minutes of metric history.
 
 ## How it works
@@ -30,7 +32,7 @@ Each row follows Paseo's compact footer style: a host icon followed by icons and
 
 - **Paseo**: Requires Paseo `>= 0.11.1` with plugins enabled on the daemon (`Settings > Plugins`). Install the plugin on every host you want to see in the sidebar.
 - **Appearance (`Settings > Plugins > Hostdeck > Appearance`)**: Plugins cannot read Paseo's built-in host icon and color directly, so Hostdeck stores its own per-host appearance setting. Pick an icon and color from Paseo's preset palette, or choose **Custom** and enter a 6-digit hex color (`#rrggbb`). Until configured, a host displays a plain server icon.
-- **Plugin ID**: The internal plugin ID remains `host-monitor` so existing host appearance settings carry over without reconfiguration.
+- **Plugin ID**: Uses `hostdeck` (independent from upstream `host-monitor`, so settings are not shared with it).
 
 ## Data access, network requests, and limitations
 

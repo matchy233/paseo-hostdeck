@@ -30,6 +30,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-299f51?style=flat-square" alt="Apache-2.0 license"></a>
 </p>
 
+> **Note:** Hostdeck is a standalone fork of the `host-monitor` plugin from [a31521424/paseo-kit](https://github.com/a31521424/paseo-kit) (copyright banbxio), maintained here because the upstream plugin is no longer being updated. It uses its own plugin ID (`hostdeck`) and does not share settings with upstream `host-monitor`.
+
 <p align="center">
   Install on every Paseo daemon host you want to watch —<br>
   each host stacks its own compact status row in the sidebar footer,<br>
@@ -55,24 +57,24 @@ Host metrics sample every **2 seconds** and disks every **30 seconds**, keeping 
 Requires Paseo **0.11.1** or later with plugins enabled on the daemon (**Settings → Plugins**). Run the install on each host you want to see in the sidebar.
 
 ```bash
-paseo plugin install github:matchy233/paseo-host-monitor
+paseo plugin install github:matchy233/paseo-hostdeck
 ```
 
 Or install from a local clone:
 
 ```bash
-git clone https://github.com/matchy233/paseo-host-monitor.git
-cd paseo-host-monitor
+git clone https://github.com/matchy233/paseo-hostdeck.git
+cd paseo-hostdeck
 pnpm install
 paseo plugin install "$PWD"
 ```
 
-Reload, inspect logs, or remove the plugin using its plugin ID (`host-monitor`, preserved for compatibility with existing host settings):
+Reload, inspect logs, or remove the plugin using its plugin ID (`hostdeck`):
 
 ```bash
-paseo plugin reload host-monitor
-paseo plugin logs host-monitor
-paseo plugin remove host-monitor
+paseo plugin reload hostdeck
+paseo plugin logs hostdeck
+paseo plugin remove hostdeck
 ```
 
 ## Settings
@@ -100,10 +102,10 @@ To develop against a local daemon:
 
 ```bash
 paseo plugin install "$PWD"
-paseo plugin reload host-monitor
-paseo plugin logs host-monitor
+paseo plugin reload hostdeck
+paseo plugin logs hostdeck
 ```
 
 ## License
 
-Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Hostdeck is a standalone fork of the `host-monitor` plugin from [a31521424/paseo-kit](https://github.com/a31521424/paseo-kit) (copyright banbxio).
+Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Hostdeck is a standalone fork of the `host-monitor` plugin from [a31521424/paseo-kit](https://github.com/a31521424/paseo-kit) (copyright banbxio), maintained because the upstream plugin is no longer updated.

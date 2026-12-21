@@ -1,4 +1,4 @@
-host-monitor
+hostdeck (fork of host-monitor)
 
 Original work: paseo-kit
 Copyright (c) 2026-present banbxio
@@ -29,5 +29,5 @@ Portions of this software are licensed as follows:
 paseo-kit is an independent project and is not affiliated with or endorsed by
 the Paseo authors.
 
-host-monitor is an independent project and is not affiliated with or endorsed
+Hostdeck is an independent fork and is not affiliated with or endorsed
 by the Paseo authors or the paseo-kit author.

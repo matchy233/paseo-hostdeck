@@ -2,7 +2,7 @@
 
 ## Concept
 
-Two stacked rounded host blades mirror **Hostdeck**'s (plugin id `host-monitor`) multi-host sidebar rows. Each blade pairs a circular host identity dot with a capsule utilization meter inside concentric rounded geometry (`rx=21` outer, `10` wall, `rx=11` inner; symmetric `14` inner margins).
+Two stacked rounded host blades mirror **Hostdeck**'s (plugin id `hostdeck`) multi-host sidebar rows. Each blade pairs a circular host identity dot with a capsule utilization meter inside concentric rounded geometry (`rx=21` outer, `10` wall, `rx=11` inner; symmetric `14` inner margins).
 
 ## File Manifest
 

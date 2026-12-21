@@ -1,5 +1,7 @@
 # Hostdeck
 
+> Hostdeck 是 `a31521424/paseo-kit` 中 `host-monitor` 插件的独立 fork，因上游不再更新而在此继续维护。
+
 Hostdeck 在 Paseo 侧边栏底部以紧凑的单行实时展示每台 Paseo daemon 主机的 CPU、内存、磁盘与网络用量。在多台主机上安装后，每台机器会自动堆叠出独立一行，并附带各主机自定义的图标与颜色，点击可展开查看近 3 分钟的趋势历史。
 
 ## 工作方式
@@ -30,7 +32,7 @@ Hostdeck 在 Paseo 侧边栏底部以紧凑的单行实时展示每台 Paseo dae
 
 - **Paseo 版本**：需要 Paseo `>= 0.11.1` 并在 daemon 上开启插件功能（`Settings > Plugins`）。需要在每一台希望显示在侧边栏里的主机上分别安装。
 - **外观设置（`Settings > Plugins > Hostdeck > Appearance`）**：由于插件无法直接读取 Paseo 自身的主机图标与颜色设置，Hostdeck 为每台主机单独保存外观配置。可以从 Paseo 预设的图标与色板中选择，或选择 **Custom** 输入 6 位十六进制色值（`#rrggbb`）；未配置的主机默认显示普通服务器图标。
-- **插件 ID**：内部插件 ID 仍保持为 `host-monitor`，以便已有主机的外观配置直接延续，无需重新设置。
+- **插件 ID**：使用独立 ID `hostdeck`（不与上游 `host-monitor` 共享配置）。
 
 ## 数据访问、网络请求与限制
 
