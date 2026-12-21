@@ -131,10 +131,10 @@ function Menu({
   count: number;
   children: ReactNode;
 }) {
-  const window = useWindowDimensions();
+  const { height: viewportHeight } = useWindowDimensions();
   const height = count * ITEM_HEIGHT + MENU_PADDING * 2 + 2;
   const below = anchor.y + anchor.height + MENU_OFFSET;
-  const top = below + height <= window.height ? below : Math.max(0, anchor.y - MENU_OFFSET - height);
+  const top = below + height <= viewportHeight ? below : Math.max(0, anchor.y - MENU_OFFSET - height);
   const left = Math.max(0, anchor.x + anchor.width - width);
   return (
     <View
