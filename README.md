@@ -1,6 +1,8 @@
 # host-monitor
 
 CPU, memory, disk and network usage of the daemon host in the sidebar footer.
+Install it on several hosts and each one gets its own row, marked with a host
+icon you pick in the plugin's settings.
 
 See [OVERVIEW.md](OVERVIEW.md) for what it shows, how it works and its limits.
 
@@ -21,6 +23,8 @@ cd paseo-host-monitor
 pnpm install
 paseo plugin install "$PWD"
 ```
+
+Run the install on each host you want to see in the sidebar.
 
 Requires Paseo 0.11.1 or later with plugins enabled on the daemon.
 
