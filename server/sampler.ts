@@ -15,8 +15,9 @@ const SAMPLE_INTERVAL_MS = 2000;
 // Disk usage moves slowly; there is no point in asking the kernel every two seconds.
 const DISK_INTERVAL_MS = 30_000;
 const HISTORY_LENGTH = 90;
-// Virtual and tunnel interfaces mirror traffic already counted on the physical one.
-const IGNORED_INTERFACE = /^(lo|veth|docker|br-|virbr|tailscale|wg|tun|tap|utun|zt)/;
+// Virtual and tunnel interfaces mirror traffic already counted on the physical one; so does
+// macOS's bridge0, which joins the Thunderbolt ports.
+const IGNORED_INTERFACE = /^(lo|veth|docker|br-|bridge|virbr|tailscale|wg|tun|tap|utun|zt)/;
 // Read-only images (snap packages, CDs) are always full and are not space anyone can run out of.
 const IGNORED_DISK_FS = new Set(["squashfs", "iso9660", "udf", "erofs"]);
 // A stuck macOS tool must not hold up the sample; the previous reading is kept instead.
@@ -178,6 +179,51 @@ function readProcNetwork(): NetworkTotals | null {
     return null;
   }
   return { ...parseProcNetDev(raw), at: Date.now() };
+}
+
+/** macOS `netstat -ibn`: each interface's <Link#n> row holds its byte counters; address rows repeat them. */
+export function parseNetstatInterfaces(raw: string): { rx: number; tx: number } {
+  let rx = 0;
+  let tx = 0;
+  for (const line of raw.split("\n")) {
+    const fields = line.trim().split(/\s+/);
+    const [name = "", , network = ""] = fields;
+    if (!network.startsWith("<Link#") || IGNORED_INTERFACE.test(name)) continue;
+    // A link row without a hardware address has one field fewer, so count from the end.
+    rx += Number(fields[fields.length - 5]) || 0;
+    tx += Number(fields[fields.length - 2]) || 0;
+  }
+  return { rx, tx };
+}
+
+/** macOS: no /proc, so each read starts a netstat and returns the totals the previous one found. */
+function startMacNetwork(): NetworkSource {
+  let latest: NetworkTotals | null = null;
+  let running = false;
+  const refresh = () => {
+    if (running) return;
+    running = true;
+    execFileAsync("/usr/sbin/netstat", ["-ibn"], { timeout: MAC_COMMAND_TIMEOUT_MS })
+      .then(
+        ({ stdout }) => {
+          latest = { ...parseNetstatInterfaces(stdout), at: Date.now() };
+        },
+        () => {
+          latest = null;
+        },
+      )
+      .finally(() => {
+        running = false;
+      });
+  };
+  refresh();
+  return {
+    read() {
+      refresh();
+      return latest;
+    },
+    stop() {},
+  };
 }
 
 interface TypeperfColumns {
@@ -400,7 +446,11 @@ export function startSampler(): { read(): Promise<HostStats>; stop(): void } {
   const isMac = process.platform === "darwin";
   const history: HostSample[] = [];
   const network: NetworkSource =
-    process.platform === "win32" ? startWindowsNetwork() : { read: readProcNetwork, stop() {} };
+    process.platform === "win32"
+      ? startWindowsNetwork()
+      : isMac
+        ? startMacNetwork()
+        : { read: readProcNetwork, stop() {} };
   let previousCpu = readCpuTimes();
   let previousNet = network.read();
   let rates = { rx: 0, tx: 0 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseProcNetDev, readLoadAverage } from "./sampler";
+import { parseNetstatInterfaces, parseProcNetDev, readLoadAverage } from "./sampler";
 
 describe("readLoadAverage", () => {
   it("returns null on Windows, where load average has no meaning", () => {
@@ -32,5 +32,25 @@ const PROC_NET_DEV = [
 describe("parseProcNetDev", () => {
   it("sums physical interfaces and skips loopback, virtual and tunnel interfaces", () => {
     expect(parseProcNetDev(PROC_NET_DEV)).toEqual({ rx: 8000, tx: 10000 });
+  });
+});
+
+// Trimmed from `netstat -ibn` on a Mac mini running macOS 27.
+const NETSTAT_IBN = [
+  "Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll",
+  "lo0        16384 <Link#1>                      52318861     0 63848056323 52318861     0 63848056323     0",
+  "lo0        16384 127           127.0.0.1       52318861     - 63848056323 52318861     - 63848056323     -",
+  "en0        1500  <Link#7>    c8:80:6d:58:bb:34        0     0          0        0     0          0     0",
+  "en2        1500  <Link#11>   36:28:47:4c:a9:c0      100     0       4000      100     0       5000     0",
+  "bridge0    1500  <Link#14>   36:28:47:4c:a9:c0      100     0       4000      100     0       5000     0",
+  "utun0      1500  <Link#15>                            0     0          0        1     0         80     0",
+  "en1        1500  <Link#17>   36:fb:1b:5c:a1:3a 17223549     0 12732561405 15088275     0 4180728304     0",
+  "en1        1500  192.168.1     192.168.1.20    17223549     - 12732561405 15088275     - 4180728304     -",
+  "utun4      1280  <Link#24>                      8410949     0 3476647863 12008251     0 2337895240     0",
+].join("\n");
+
+describe("parseNetstatInterfaces", () => {
+  it("sums each physical interface once and skips loopback, tunnels and the Thunderbolt bridge", () => {
+    expect(parseNetstatInterfaces(NETSTAT_IBN)).toEqual({ rx: 12732565405, tx: 4180733304 });
   });
 });
