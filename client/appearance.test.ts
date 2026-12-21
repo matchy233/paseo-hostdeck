@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { describe, expect, it } from "vitest";
-import { hostIconColor } from "./appearance";
+import { hostIconColor, parseHexColor, swatchFill } from "./appearance";
 
 function themeOn(surface0: string): PluginTheme {
   return {
@@ -41,3 +41,39 @@ describe("hostIconColor", () => {
     expect(hostIconColor(themeOn("rgb(250, 250, 250)"), "violet")).toBe("#a392d5");
   });
 });
+
+describe("swatchFill", () => {
+  it("leaves the Default swatch empty, like Paseo", () => {
+    expect(swatchFill("none")).toBe("transparent");
+  });
+
+  it("fills a color swatch with Paseo's identity color", () => {
+    expect(swatchFill("pink")).toBe("#b05c80");
+  });
+});
+
+describe("a custom color", () => {
+  it("draws the icon in the chosen color on either scheme", () => {
+    expect(hostIconColor(themeOn("#fafafa"), "#12ab34")).toBe("#12ab34");
+    expect(hostIconColor(themeOn("#18181b"), "#12ab34")).toBe("#12ab34");
+  });
+
+  it("fills the swatch with the chosen color", () => {
+    expect(swatchFill("#12ab34")).toBe("#12ab34");
+  });
+});
+
+describe("parseHexColor", () => {
+  it.each([
+    ["#B05C80", "#b05c80"],
+    ["b05c80", "#b05c80"],
+    ["  #b05c80 ", "#b05c80"],
+  ])("accepts %j as %j", (text, color) => {
+    expect(parseHexColor(text)).toBe(color);
+  });
+
+  it.each(["", "#b05c8", "#b05", "#b05c80ff", "pink", "#gggggg"])("rejects %j", (text) => {
+    expect(parseHexColor(text)).toBeNull();
+  });
+});
+

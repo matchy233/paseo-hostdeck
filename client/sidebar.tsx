@@ -10,7 +10,7 @@ import {
   type LayoutChangeEvent,
   type PressableStateCallbackType,
 } from "react-native";
-import { appearanceSettings } from "../shared/appearance";
+import { appearanceSettings, hostPaint } from "../shared/appearance";
 import type { hostStatsRpc } from "../shared/stats";
 import { HOST_ICON_GLYPHS, hostIconColor } from "./appearance";
 import { formatBytes, formatCompactRate, formatPercent, formatRate, formatUptime } from "./format";
@@ -239,11 +239,11 @@ function layoutWidth(event: LayoutChangeEvent): number {
 
 function HostGlyph({ theme }: { theme: PluginTheme }) {
   const settings = useSettings(appearanceSettings);
-  const { icon, color } =
-    settings.status === "ready" ? settings.values : { icon: "server" as const, color: "none" as const };
+  const icon = settings.status === "ready" ? settings.values.icon : "server";
+  const paint = settings.status === "ready" ? hostPaint(settings.values) : "none";
   return (
     <View style={{ marginRight: METRIC_GAP }}>
-      <Icon name={HOST_ICON_GLYPHS[icon]} size={ICON_SIZE} color={hostIconColor(theme, color)} />
+      <Icon name={HOST_ICON_GLYPHS[icon]} size={ICON_SIZE} color={hostIconColor(theme, paint)} />
     </View>
   );
 }

@@ -31,6 +31,12 @@ export const HOST_COLORS = [
 
 export type HostIcon = (typeof HOST_ICONS)[number];
 export type HostColor = (typeof HOST_COLORS)[number];
+export type HexColor = `#${string}`;
+/** What a host icon is drawn in: one of Paseo's colors or a color the user typed. */
+export type HostPaint = HostColor | HexColor;
+
+export const COLOR_CHOICES = [...HOST_COLORS, "custom"] as const;
+export type ColorChoice = (typeof COLOR_CHOICES)[number];
 
 export const appearanceSettings = defineSettings({
   id: "appearance",
@@ -38,6 +44,13 @@ export const appearanceSettings = defineSettings({
   version: 1,
   schema: z.object({
     icon: z.enum(HOST_ICONS).default("server"),
-    color: z.enum(HOST_COLORS).default("none"),
+    color: z.enum(COLOR_CHOICES).default("none"),
+    customColor: z
+      .custom<HexColor>((value) => typeof value === "string" && /^#[0-9a-f]{6}$/.test(value))
+      .default("#7a6aa8"),
   }),
 });
+
+export function hostPaint({ color, customColor }: { color: ColorChoice; customColor: HexColor }): HostPaint {
+  return color === "custom" ? customColor : color;
+}
