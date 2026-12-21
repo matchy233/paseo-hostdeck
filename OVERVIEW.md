@@ -1,11 +1,46 @@
-Shows the CPU, memory, disk and network usage of the machine the Paseo daemon runs on, as one line in the sidebar footer for each host that has the plugin installed.
+# Hostdeck
 
-Install the plugin on every host you want to watch, and each host gets its own line; the lines stack in the footer. Each line starts with an icon for its host, and hovering the line shows the host's name above it. Plugins cannot read the icon and color set in Paseo's host settings, so the plugin has its own: in Settings, open the plugin's Appearance screen for a host and choose an icon and a color from the same set Paseo offers. The choice is saved on that host. Until one is picked, a host shows a plain server icon.
+Hostdeck displays live CPU, memory, disk, and network usage of each Paseo daemon host as a compact row in Paseo's sidebar footer. Install it on multiple hosts and each machine stacks its own line, marked with a per-host icon and color, with a popover showing ~3 minutes of metric history.
 
-Each line reads like the built-in usage summary: after the host icon, an icon and percentage for CPU, RAM and disk, with a small meter when the sidebar is wide enough, followed by received and sent speed side by side under one icon. The disk figure adds all local disks together. Meters and history charts use the theme's accent color; meters and numbers turn yellow above 70 percent and red above 90 percent; on macOS the RAM color follows the system's memory pressure instead (see below). On a narrow sidebar the network speeds are dropped first, then disk. Press the line for a popover with about three minutes of history for each metric, the usage of each local disk, plus uptime and, where the system reports one, load average.
+## How it works
 
-The daemon samples the host every two seconds, disks every thirty, and keeps the history in memory. History resets when the plugin reloads or the daemon restarts.
+Each host with the plugin installed registers its own sidebar footer row so connected machines stack cleanly in the footer. Hovering a row shows the host name above it, and clicking the row opens a popover with ~3 minutes of sparkline history for each metric, per-disk usage, uptime, and (on Unix) load average.
 
-Percentages below 10 show one decimal, so a nearly idle host reads 0.4% rather than 0%. On Linux, CPU usage comes from `/proc/stat`; I/O wait counts as idle and steal time, which a VPS loses to its hypervisor, counts as busy. Memory uses the available-memory figure from `/proc/meminfo` on Linux, so the page cache is not counted as used. On macOS, RAM follows Activity Monitor's Memory Used: app memory, wired memory and the compressor, read from `vm_stat`. Cached files are left out because macOS frees them as soon as an app needs the room; the popover shows them on a separate line. A Mac often runs at high usage with no shortage, so there the RAM color follows the kernel's memory pressure level (`kern.memorystatus_vm_pressure_level`): yellow at warning, red at critical, never because of the percentage alone. Load average is Unix only; the popover leaves it out on Windows. Sizes use binary units (KiB, MiB, GiB), so a 994.6 GB disk reads 926.3 GiB. Network speed sums all interfaces except loopback, common virtual ones and tunnels (veth, docker, bridge, Tailscale, WireGuard, tun/tap, ZeroTier). Rates are measured from the host's side: received traffic arrives at the host and sent traffic leaves it, so a remote client's download shows as the host's sent rate. On Windows it comes from the Network Interface performance counters, which cover physical adapters; Hyper-V virtual adapters such as WSL's are left out, and on a Windows display language other than English the counters may not be found, in which case network speed is not shown. Disks are the filesystems in `/proc/mounts` backed by a block device (plus ZFS), each device counted once; network mounts, memory-backed filesystems and read-only images such as snap packages are left out. Disk percentages follow `df`: space reserved for root counts as neither used nor free. On macOS the disk is the APFS container of the root volume, so its usage covers every volume in the container (system, data, VM and others), and the popover labels it that way; apps that show the data volume alone report a little less. On Windows the disks are the drive letters that sit on a disk partition, read through CIM every thirty seconds; mapped network drives and virtual drives such as Google Drive's are left out. Network speed needs Linux or Windows. The disk list needs Linux or Windows; on other systems only the root disk is shown.
+Each row follows Paseo's compact footer style: a host icon followed by icons and percentages for CPU, RAM, and total local disk (with inline meters when the sidebar is wide enough), plus received and sent network rates side by side under one icon. On narrow sidebars, network rates drop first, then disk.
 
-The plugin only reads local system counters. On macOS it runs `/usr/bin/vm_stat` and `/usr/sbin/sysctl -n kern.memorystatus_vm_pressure_level` every two seconds for the memory figures; on Windows it keeps one `typeperf` process running that prints the network counters every two seconds and runs one PowerShell CIM query every thirty seconds to list the drives; it runs nothing else. On Linux it reads `/etc/machine-id` once at startup so that WSL distributions sharing a hostname get separate lines; the ID stays on the host, and clients only see a short hash of it. The host name and these statistics are shown to every Paseo client connected to the daemon, including remote ones; the plugin contacts no other service.
+- **Sampling & history**: Host metrics sample every **2 seconds** and disks every **30 seconds**, retaining ~3 minutes of history in memory. History resets when the plugin reloads or the daemon restarts.
+- **Formatting & thresholds**: Percentages below 10 show one decimal place (for example, `0.4%`), and sizes use binary units (`KiB`, `MiB`, `GiB`). Meters and history charts use the theme's accent color; meters and values turn yellow above 70% and red above 90% (on macOS, RAM color follows kernel memory pressure instead).
+
+## Metric definitions by platform
+
+- **Linux / WSL**:
+  - **CPU**: Read from `/proc/stat`. I/O wait counts as idle; steal time (lost by a VPS to its hypervisor) counts as busy.
+  - **Memory**: Uses the available-memory figure from `/proc/meminfo`, so page cache is not counted as used.
+  - **Disks**: Filesystems in `/proc/mounts` backed by a block device (plus ZFS), counting each device once and excluding network mounts, memory-backed filesystems, and read-only images such as snap packages. Percentages follow `df` (space reserved for root counts as neither used nor free).
+  - **Network**: Sums all interfaces except loopback, common virtual interfaces, and tunnels (`veth`, `docker`, `br-`, `bridge`, `virbr`, `tailscale`, `wg`, `tun`/`tap`, `utun`, `zt`). Rates are measured from the host's side: received arrives at the host and sent leaves it.
+- **macOS**:
+  - **Memory**: Matches Activity Monitor's Memory Used (app memory, wired memory, and compressor) from `/usr/bin/vm_stat`. Cached files are excluded from used memory and shown on a separate line in the popover. Because macOS commonly runs at high utilization without shortage, RAM color follows kernel memory pressure (`kern.memorystatus_vm_pressure_level`: yellow at warning, red at critical) rather than percentage alone.
+  - **Disk**: Reports the APFS container of the root volume (covering system, data, VM, and other volumes in the container, labeled accordingly in the popover).
+  - **Network**: Sums physical `<Link#n>` interface byte counters from `/usr/sbin/netstat -ibn`, excluding loopback, `bridge*` (such as Thunderbolt `bridge0`), virtual, and tunnel interfaces.
+- **Windows**:
+  - **Disks**: Drive letters sitting on a disk partition, queried through PowerShell CIM every 30 seconds; mapped network drives and virtual drives (such as Google Drive) are excluded.
+  - **Network**: Read from Network Interface performance counters via `typeperf`, covering physical adapters and excluding Hyper-V virtual adapters (such as WSL's).
+
+## Setup and requirements
+
+- **Paseo**: Requires Paseo `>= 0.11.1` with plugins enabled on the daemon (`Settings > Plugins`). Install the plugin on every host you want to see in the sidebar.
+- **Appearance (`Settings > Plugins > Hostdeck > Appearance`)**: Plugins cannot read Paseo's built-in host icon and color directly, so Hostdeck stores its own per-host appearance setting. Pick an icon and color from Paseo's preset palette, or choose **Custom** and enter a 6-digit hex color (`#rrggbb`). Until configured, a host displays a plain server icon.
+- **Plugin ID**: The internal plugin ID remains `host-monitor` so existing host appearance settings carry over without reconfiguration.
+
+## Data access, network requests, and limitations
+
+- **Local system counters & subprocesses (read-only)**:
+  - **Linux**: Reads `/proc/stat`, `/proc/meminfo`, `/proc/net/dev`, and `/proc/mounts`. Reads `/etc/machine-id` once at startup so WSL distributions sharing a hostname get separate rows; the raw ID stays on the host and clients receive only a short hash.
+  - **macOS**: Runs `/usr/bin/vm_stat`, `/usr/sbin/sysctl -n kern.memorystatus_vm_pressure_level`, and `/usr/sbin/netstat -ibn` every 2 seconds.
+  - **Windows**: Keeps one `typeperf` process running for 2-second network counters and runs a PowerShell CIM query every 30 seconds to list local drives.
+- **Local data written**: Stores only host-scoped Paseo plugin settings (`appearance`: icon, color choice, custom hex color). Metric history is kept strictly in memory.
+- **No external network requests**: Host names and statistics are served only to Paseo clients connected to the daemon (including remote clients); the plugin contacts no external service.
+- **Limitations**:
+  - On Windows systems whose display language is not English, `typeperf` network performance counters may not be found, in which case network speed is omitted.
+  - Multi-disk breakdowns are available on Linux and Windows; macOS reports the root APFS container and other systems report only the root disk.
+  - Load average is Unix-only and omitted on Windows.
