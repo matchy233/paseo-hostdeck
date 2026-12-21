@@ -1,5 +1,6 @@
 // Modified from the original host-monitor plugin (paseo-kit) by Matchy, 2026. See NOTICE.
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { AppearanceSettings } from "./client/settings";
 import { HostStatusItem } from "./client/sidebar";
 import { hostIdentityRpc } from "./shared/identity";
 
@@ -37,5 +38,15 @@ function addHostStatusItem(client: PluginClientContext): () => void {
 }
 
 export default function contribute(client: PluginClientContext) {
-  return addHostStatusItem(client);
+  const removeSettings = client.addSettingsScreen({
+    id: "appearance",
+    title: "Appearance",
+    icon: "Palette",
+    Component: AppearanceSettings,
+  });
+  const removeItem = addHostStatusItem(client);
+  return () => {
+    removeItem();
+    removeSettings();
+  };
 }

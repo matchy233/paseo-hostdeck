@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import contribute from "./index.client";
 
 vi.mock("./client/sidebar", () => ({ HostStatusItem: () => null }));
+vi.mock("./client/settings", () => ({ AppearanceSettings: () => null }));
 
 interface Rows {
   ids: string[];

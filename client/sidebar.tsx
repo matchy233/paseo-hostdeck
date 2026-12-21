@@ -1,6 +1,6 @@
 // Modified from the original host-monitor plugin (paseo-kit) by Matchy, 2026. See NOTICE.
 import type { PluginTheme, RpcOutput } from "@getpaseo/plugin";
-import type { PluginPopoverProps, PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import { useSettings, type PluginPopoverProps, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { useCallback, useState } from "react";
 import {
@@ -10,7 +10,9 @@ import {
   type LayoutChangeEvent,
   type PressableStateCallbackType,
 } from "react-native";
+import { appearanceSettings } from "../shared/appearance";
 import type { hostStatsRpc } from "../shared/stats";
+import { HOST_ICON_GLYPHS, hostIconColor } from "./appearance";
 import { formatBytes, formatCompactRate, formatPercent, formatRate, formatUptime } from "./format";
 import {
   Meter,
@@ -206,7 +208,6 @@ function triggerStyle(theme: PluginTheme) {
     width: "100%" as const,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    overflow: "hidden" as const,
     minHeight: 28,
     paddingVertical: 4,
     paddingHorizontal: 8,
@@ -236,8 +237,46 @@ function layoutWidth(event: LayoutChangeEvent): number {
   return event.nativeEvent.layout.width;
 }
 
-export function HostStatusItem({ theme, openPopover }: PluginSidebarItemProps) {
+function HostGlyph({ theme }: { theme: PluginTheme }) {
+  const settings = useSettings(appearanceSettings);
+  const { icon, color } =
+    settings.status === "ready" ? settings.values : { icon: "server" as const, color: "none" as const };
+  return (
+    <View style={{ marginRight: METRIC_GAP }}>
+      <Icon name={HOST_ICON_GLYPHS[icon]} size={ICON_SIZE} color={hostIconColor(theme, color)} />
+    </View>
+  );
+}
+
+/** Paseo's tooltip is not open to plugins, so the row draws its own over the row above. */
+function HostLabel({ theme, label }: { theme: PluginTheme; label: string }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        bottom: "100%",
+        left: 0,
+        marginBottom: 2,
+        paddingVertical: 3,
+        paddingHorizontal: 8,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface0,
+        zIndex: 10,
+      }}
+    >
+      <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: FONT_SIZE }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+export function HostStatusItem({ theme, host, openPopover }: PluginSidebarItemProps) {
   const { data } = useHostStats();
+  const [hovered, setHovered] = useState(false);
   const [available, setAvailable] = useState<number | null>(null);
   const [measuredSlot, setMeasuredSlot] = useState<number | null>(null);
   const onAvailable = useCallback((e: LayoutChangeEvent) => setAvailable(layoutWidth(e)), []);
@@ -255,33 +294,38 @@ export function HostStatusItem({ theme, openPopover }: PluginSidebarItemProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={describe(data)}
+      accessibilityLabel={`${host.label}. ${describe(data)}`}
       onPress={() => openPopover(HostPopover)}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       style={triggerStyle(theme)}
     >
+      <HostGlyph theme={theme} />
       <View
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", overflow: "hidden" }}
         onLayout={onAvailable}
       >
         <MetricLine theme={theme} layout={layout} slotWidth={slotWidth} />
+        {/* Off-screen templates fix the slot width once, independent of live values. This view's
+            overflow clips them, so it must stay their parent. */}
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ position: "absolute", top: 0, left: 0, width: 10_000, opacity: 0 }}
+        >
+          {SLOT_TEMPLATES.map((template) => (
+            <Text
+              key={template}
+              onLayout={onTemplate}
+              style={{ alignSelf: "flex-start", fontSize: FONT_SIZE, fontVariant: ["tabular-nums"] }}
+            >
+              {template}
+            </Text>
+          ))}
+        </View>
       </View>
-      {/* Off-screen templates fix the slot width once, independent of live values. */}
-      <View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{ position: "absolute", top: 0, left: 0, width: 10_000, opacity: 0 }}
-      >
-        {SLOT_TEMPLATES.map((template) => (
-          <Text
-            key={template}
-            onLayout={onTemplate}
-            style={{ alignSelf: "flex-start", fontSize: FONT_SIZE, fontVariant: ["tabular-nums"] }}
-          >
-            {template}
-          </Text>
-        ))}
-      </View>
+      {hovered ? <HostLabel theme={theme} label={host.label} /> : null}
     </Pressable>
   );
 }
