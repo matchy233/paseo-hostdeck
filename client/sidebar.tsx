@@ -35,8 +35,10 @@ const ICON_SIZE = 14;
 const FONT_SIZE = 12;
 const ICON_GAP = 6;
 const HOST_GAP = 6;
+const COMPACT_HOST_GAP = 4;
 const METRIC_GAP = 10;
-const TIGHT_METRIC_GAP = 4;
+const TIGHT_METRIC_GAP = 3;
+const COMPACT_METRIC_GAP = 2;
 const MIN_METER_WIDTH = 16;
 const METER_GAP = 4;
 const METER_HEIGHT = 6;
@@ -50,10 +52,17 @@ type HostStats = RpcOutput<typeof hostStatsRpc>;
 
 type MetricKey = "cpu" | "memory" | "disk" | "network";
 
-/** Which metrics fit, and whether the percentages get meters. */
+type LineMode = "metered" | "fixed" | "compact";
+
+/** Which metrics fit, and how their values are laid out. */
 interface LineLayout {
   shown: readonly Metric[];
-  meters: boolean;
+  mode: LineMode;
+}
+
+interface SlotWidths {
+  percent: number;
+  rate: number;
 }
 
 interface Metric {
@@ -65,9 +74,6 @@ interface Metric {
   /** Sets the color of a metric with a percent. */
   severity?: Severity;
 }
-
-// On a narrow sidebar, network goes first, then disk; CPU and RAM always stay.
-const DROP_ORDER: readonly MetricKey[] = ["network", "disk"];
 
 function metricsOf(stats: HostStats): Metric[] {
   const { current, memory, network, disks } = stats;
@@ -108,29 +114,38 @@ function metricsOf(stats: HostStats): Metric[] {
   return metrics;
 }
 
-// The widest text a slot can hold: rounded percents top out at 100%, compact rates at 4 characters.
-const SLOT_TEMPLATES = ["100%", "888K", "8.8M"];
+// Network drops on narrow sidebars; CPU, RAM, and disk stay.
+const PERCENT_TEMPLATE = "100%";
+const RATE_TEMPLATES = ["888K", "8.8M"];
 // Used until the templates are measured.
 const ESTIMATED_SLOT_WIDTH = FONT_SIZE * 2.6;
 const TEXT_GAP = 4;
 const TIGHT_TEXT_GAP = 2;
+const COMPACT_TEXT_GAP = 1;
+
+function slotWidthFor(key: MetricKey, slots: SlotWidths): number {
+  return key === "network" ? slots.rate : slots.percent;
+}
 
 function MetricLine({
   theme,
   layout,
-  slotWidth,
+  slots,
   highlighted,
 }: {
   theme: PluginTheme;
   layout: LineLayout;
-  slotWidth: number;
+  slots: SlotWidths;
   highlighted: boolean;
 }) {
-  const metricGap = layout.meters ? METRIC_GAP : TIGHT_METRIC_GAP;
-  const textGap = layout.meters ? TEXT_GAP : TIGHT_TEXT_GAP;
+  const meteredMode = layout.mode === "metered";
+  const compactMode = layout.mode === "compact";
+  const metricGap = meteredMode ? METRIC_GAP : compactMode ? COMPACT_METRIC_GAP : TIGHT_METRIC_GAP;
+  const textGap = meteredMode ? TEXT_GAP : compactMode ? COMPACT_TEXT_GAP : TIGHT_TEXT_GAP;
   const iconColor = highlighted ? theme.colors.foreground : theme.colors.foregroundMuted;
   return layout.shown.map((metric, index) => {
-    const metered = layout.meters && metric.percent !== undefined;
+    const metered = meteredMode && metric.percent !== undefined;
+    const slotWidth = slotWidthFor(metric.key, slots);
     const valueColor =
       metric.severity !== undefined && metric.severity !== "normal"
         ? severityColor(theme, metric.severity)
@@ -159,11 +174,16 @@ function MetricLine({
             style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: MIN_METER_WIDTH, marginLeft: ICON_GAP }}
           />
         ) : null}
-        {/* Fixed slots: changing digits never move anything around them. A lone number sits
-            right-aligned; a pair hugs the separator between them. */}
+        {/* Fixed slots prevent digit jitter when room permits; compact mode hugs text so
+            CPU/RAM/disk always fit at the minimum sidebar width. */}
         <Text
           numberOfLines={1}
-          style={[textStyle, { width: slotWidth, marginLeft: metered ? METER_GAP : textGap, textAlign: "right" }]}
+          style={[
+            textStyle,
+            compactMode
+              ? { marginLeft: textGap }
+              : { width: slotWidth, marginLeft: metered ? METER_GAP : textGap, textAlign: "right" },
+          ]}
         >
           {first}
         </Text>
@@ -179,7 +199,10 @@ function MetricLine({
             >
               {PAIR_SEPARATOR}
             </Text>
-            <Text numberOfLines={1} style={[textStyle, { width: slotWidth, textAlign: "left" }]}>
+            <Text
+              numberOfLines={1}
+              style={[textStyle, compactMode ? undefined : { width: slotWidth, textAlign: "left" }]}
+            >
               {second}
             </Text>
           </>
@@ -189,30 +212,31 @@ function MetricLine({
   });
 }
 
-/** Width of a line using the given metric/text gaps; depends only on fixed sizes, never on values. */
-function lineWidth(metrics: readonly Metric[], slotWidth: number, metricGap: number, textGap: number): number {
+/** Width of a line using fixed slots and the given gaps; depends only on templates, never on values. */
+function lineWidth(metrics: readonly Metric[], slots: SlotWidths, metricGap: number, textGap: number): number {
   let width = Math.max(metrics.length - 1, 0) * metricGap;
-  for (const { texts } of metrics) {
+  for (const { key, texts } of metrics) {
+    const slotWidth = slotWidthFor(key, slots);
     width += ICON_SIZE + textGap + texts.length * slotWidth + (texts.length - 1) * PAIR_SEPARATOR_WIDTH;
   }
   return width;
 }
 
-/** Meters when everything fits, else tight plain numbers; when neither fits, drop a metric and retry. */
-function chooseLayout(available: number | null, metrics: readonly Metric[], slotWidth: number): LineLayout {
-  let shown = metrics;
-  if (available === null) return { shown, meters: false };
-  for (const drop of [...DROP_ORDER, null]) {
-    const meteredBase = lineWidth(shown, slotWidth, METRIC_GAP, TEXT_GAP);
+/** Meters when everything fits, else fixed plain numbers; drop network before tightening to compact. */
+function chooseLayout(available: number | null, metrics: readonly Metric[], slots: SlotWidths): LineLayout {
+  if (available === null) return { shown: metrics, mode: "fixed" };
+  const candidates = [metrics, metrics.filter((m) => m.key !== "network")];
+  for (const [index, shown] of candidates.entries()) {
+    const meteredBase = lineWidth(shown, slots, METRIC_GAP, TEXT_GAP);
     const meterCount = shown.filter((m) => m.percent !== undefined).length;
     if (meteredBase + meterCount * (ICON_GAP + MIN_METER_WIDTH + METER_GAP - TEXT_GAP) <= available) {
-      return { shown, meters: true };
+      return { shown, mode: "metered" };
     }
-    const plain = lineWidth(shown, slotWidth, TIGHT_METRIC_GAP, TIGHT_TEXT_GAP);
-    if (plain <= available || drop === null) return { shown, meters: false };
-    shown = shown.filter((m) => m.key !== drop);
+    const plain = lineWidth(shown, slots, TIGHT_METRIC_GAP, TIGHT_TEXT_GAP);
+    if (plain <= available) return { shown, mode: "fixed" };
+    if (index === candidates.length - 1) return { shown, mode: "compact" };
   }
-  return { shown, meters: false };
+  return { shown: candidates[candidates.length - 1], mode: "compact" };
 }
 
 function triggerStyle(theme: PluginTheme, active: boolean) {
@@ -250,12 +274,12 @@ function layoutWidth(event: LayoutChangeEvent): number {
   return event.nativeEvent.layout.width;
 }
 
-function HostGlyph({ theme }: { theme: PluginTheme }) {
+function HostGlyph({ theme, compact }: { theme: PluginTheme; compact: boolean }) {
   const settings = useSettings(appearanceSettings);
   const icon = settings.status === "ready" ? settings.values.icon : "server";
   const paint = settings.status === "ready" ? hostPaint(settings.values) : "none";
   return (
-    <View style={{ marginRight: HOST_GAP }}>
+    <View style={{ marginRight: compact ? COMPACT_HOST_GAP : HOST_GAP }}>
       <Icon name={HOST_ICON_GLYPHS[icon]} size={ICON_SIZE} color={hostIconColor(theme, paint)} />
     </View>
   );
@@ -291,12 +315,17 @@ export function HostStatusItem({ theme, host, layout, openPopover }: PluginSideb
   const [rowWidth, setRowWidth] = useState<number | null>(null);
   const [pointerX, setPointerX] = useState<number | null>(null);
   const [available, setAvailable] = useState<number | null>(null);
-  const [measuredSlot, setMeasuredSlot] = useState<number | null>(null);
+  const [measuredPercentSlot, setMeasuredPercentSlot] = useState<number | null>(null);
+  const [measuredRateSlot, setMeasuredRateSlot] = useState<number | null>(null);
   const onRowLayout = useCallback((e: LayoutChangeEvent) => setRowWidth(layoutWidth(e)), []);
   const onAvailable = useCallback((e: LayoutChangeEvent) => setAvailable(layoutWidth(e)), []);
-  const onTemplate = useCallback((e: LayoutChangeEvent) => {
+  const onPercentTemplate = useCallback((e: LayoutChangeEvent) => {
     const width = Math.ceil(layoutWidth(e));
-    setMeasuredSlot((current) => Math.max(current ?? 0, width));
+    setMeasuredPercentSlot((current) => Math.max(current ?? 0, width));
+  }, []);
+  const onRateTemplate = useCallback((e: LayoutChangeEvent) => {
+    const width = Math.ceil(layoutWidth(e));
+    setMeasuredRateSlot((current) => Math.max(current ?? 0, width));
   }, []);
   const updatePointerX = useCallback(
     (e: PointerEvent) => {
@@ -310,8 +339,11 @@ export function HostStatusItem({ theme, host, layout, openPopover }: PluginSideb
   // Like the built-in usage summary: nothing until there is something to show.
   if (!data) return null;
   const metrics = metricsOf(data);
-  const slotWidth = measuredSlot ?? ESTIMATED_SLOT_WIDTH;
-  const lineLayout = chooseLayout(available, metrics, slotWidth);
+  const slots: SlotWidths = {
+    percent: measuredPercentSlot ?? ESTIMATED_SLOT_WIDTH,
+    rate: measuredRateSlot ?? ESTIMATED_SLOT_WIDTH,
+  };
+  const lineLayout = chooseLayout(available, metrics, slots);
   const highlighted = hovered || focused || cardState === "pinned";
   const cardOpen =
     !layout.compact && (cardState === "pinned" || (cardState === "closed" && (hovered || focused)));
@@ -342,13 +374,13 @@ export function HostStatusItem({ theme, host, layout, openPopover }: PluginSideb
       }}
       style={triggerStyle(theme, highlighted)}
     >
-      <HostGlyph theme={theme} />
+      <HostGlyph theme={theme} compact={lineLayout.mode === "compact"} />
       <View
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", overflow: "hidden" }}
         onLayout={onAvailable}
       >
-        <MetricLine theme={theme} layout={lineLayout} slotWidth={slotWidth} highlighted={highlighted} />
-        {/* Off-screen templates fix the slot width once, independent of live values. This view's
+        <MetricLine theme={theme} layout={lineLayout} slots={slots} highlighted={highlighted} />
+        {/* Off-screen templates fix the slot widths once, independent of live values. This view's
             overflow clips them, so it must stay their parent. */}
         <View
           pointerEvents="none"
@@ -356,10 +388,16 @@ export function HostStatusItem({ theme, host, layout, openPopover }: PluginSideb
           importantForAccessibility="no-hide-descendants"
           style={{ position: "absolute", top: 0, left: 0, width: 10_000, opacity: 0 }}
         >
-          {SLOT_TEMPLATES.map((template) => (
+          <Text
+            onLayout={onPercentTemplate}
+            style={{ alignSelf: "flex-start", fontSize: FONT_SIZE, fontVariant: ["tabular-nums"] }}
+          >
+            {PERCENT_TEMPLATE}
+          </Text>
+          {RATE_TEMPLATES.map((template) => (
             <Text
               key={template}
-              onLayout={onTemplate}
+              onLayout={onRateTemplate}
               style={{ alignSelf: "flex-start", fontSize: FONT_SIZE, fontVariant: ["tabular-nums"] }}
             >
               {template}
